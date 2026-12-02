@@ -82,23 +82,27 @@ jobs:
         run: bundle exec fastlane build webrtc_branch:${{ inputs.webrtc_branch }} --verbose
         timeout-minutes: 120
 
-      - uses: 8398a7/action-slack@v3
+      - uses: slackapi/slack-github-action@v4
         if: failure()
         with:
-          status: ${{ job.status }}
-          text: |
-            ❌ StreamVideoWebRTC release failed! 🚢
+          webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: |-
+              ❌ StreamVideoWebRTC release failed! 🚢
 
-            Flow: Create new release
-            Job: Build artifacts
-            Version: ${{ inputs.version }}
-            WebRTC branch: ${{ inputs.webrtc_branch }}
-            Pre-release: ${{ inputs.pre_release }}
+              Flow: Create new release
+              Job: Build artifacts
+              Version: ${{ inputs.version }}
+              WebRTC branch: ${{ inputs.webrtc_branch }}
+              Pre-release: ${{ inputs.pre_release }}
 
-            cc: <!subteam^S05RBQ69U1H>
-          fields: repo
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+              cc: <!subteam^S05RBQ69U1H>
+            attachments:
+              - color: danger
+                title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+                text: ${{ toJSON(format('Repository: {0}', github.repository)) }}
+                footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -176,36 +180,44 @@ jobs:
         run: bundle exec fastlane release version:"${{ inputs.version }}" pre_release:${{ inputs.pre_release }} --verbose
         timeout-minutes: 20
 
-      - uses: 8398a7/action-slack@v3
+      - uses: slackapi/slack-github-action@v4
         if: failure()
         with:
-          status: ${{ job.status }}
-          text: |
-            ❌ StreamVideoWebRTC release failed! 🚢
+          webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: |-
+              ❌ StreamVideoWebRTC release failed! 🚢
 
-            Flow: Create new release
-            Job: Publish release
-            Version: ${{ inputs.version }}
-            WebRTC branch: ${{ inputs.webrtc_branch }}
-            Pre-release: ${{ inputs.pre_release }}
+              Flow: Create new release
+              Job: Publish release
+              Version: ${{ inputs.version }}
+              WebRTC branch: ${{ inputs.webrtc_branch }}
+              Pre-release: ${{ inputs.pre_release }}
 
-            cc: <!subteam^S05RBQ69U1H>
-          fields: repo
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+              cc: <!subteam^S05RBQ69U1H>
+            attachments:
+              - color: danger
+                title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+                text: ${{ toJSON(format('Repository: {0}', github.repository)) }}
+                footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}
 
-      - uses: 8398a7/action-slack@v3
+      - uses: slackapi/slack-github-action@v4
         with:
-          status: ${{ job.status }}
-          text: |
-            🎉 StreamVideoWebRTC release has been shipped! 🚢
+          webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: |-
+              🎉 StreamVideoWebRTC release has been shipped! 🚢
 
-            Flow: Create new release
-            Version: ${{ inputs.version }}
-            WebRTC branch: ${{ inputs.webrtc_branch }}
-            Pre-release: ${{ inputs.pre_release }}
+              Flow: Create new release
+              Version: ${{ inputs.version }}
+              WebRTC branch: ${{ inputs.webrtc_branch }}
+              Pre-release: ${{ inputs.pre_release }}
 
-            cc: <!subteam^S05RBQ69U1H>
-          fields: repo
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+              cc: <!subteam^S05RBQ69U1H>
+            attachments:
+              - color: good
+                title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+                text: ${{ toJSON(format('Repository: {0}', github.repository)) }}
+                footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}
