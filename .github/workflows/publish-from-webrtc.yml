@@ -33,7 +33,7 @@ jobs:
     steps:
       - name: Generate bot token
         id: bot-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
@@ -49,12 +49,12 @@ jobs:
         env:
           TOKEN: ${{ steps.bot-token.outputs.token }}
 
-      - uses: actions/checkout@v4.1.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: 3.2
+          ruby-version: 3.3.9
           bundler-cache: true
 
       - name: Resolve WebRTC release
@@ -97,7 +97,7 @@ jobs:
 
       - name: Upload dSYM assets
         if: ${{ steps.symbols.outputs.available == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WebRTC-dSYMs
           path: |
@@ -106,7 +106,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - uses: slackapi/slack-github-action@v4
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         if: failure()
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
@@ -127,14 +127,14 @@ jobs:
                 text: ${{ toJSON(format('Repository: {0}', github.repository)) }}
                 footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: StreamWebRTC.xcframework.zip
           path: fastlane/StreamWebRTC.xcframework.zip
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: WebRTC.xcframework.zip
@@ -149,7 +149,7 @@ jobs:
     steps:
       - name: Generate bot token
         id: bot-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
@@ -165,38 +165,38 @@ jobs:
         env:
           TOKEN: ${{ steps.bot-token.outputs.token }}
 
-      - uses: actions/checkout@v4.1.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Download WebRTC
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: WebRTC.xcframework.zip
           path: fastlane/
 
       - name: Download StreamWebRTC
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: StreamWebRTC.xcframework.zip
           path: fastlane/
 
       - name: Download dSYM assets
         if: ${{ needs.prepare.outputs.has_dsyms == 'true' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: WebRTC-dSYMs
           path: fastlane/
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: 3.2
+          ruby-version: 3.3.9
           bundler-cache: true
 
       - name: Generate release bot token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
@@ -210,7 +210,7 @@ jobs:
         run: bundle exec fastlane release version:"${{ needs.prepare.outputs.tag }}" pre_release:${{ inputs.pre_release }} webrtc_release_url:"${{ inputs.webrtc_release_url }}" --verbose
         timeout-minutes: 20
 
-      - uses: slackapi/slack-github-action@v4
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         if: failure()
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
@@ -232,7 +232,7 @@ jobs:
                 text: ${{ toJSON(format('Repository: {0}', github.repository)) }}
                 footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}
 
-      - uses: slackapi/slack-github-action@v4
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
           webhook-type: incoming-webhook
