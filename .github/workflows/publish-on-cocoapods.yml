@@ -92,7 +92,7 @@ jobs:
       - name: Generate bot token
         id: bot-token
         if: ${{ steps.pods.outputs.publish == 'true' }}
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
@@ -109,7 +109,7 @@ jobs:
         env:
           TOKEN: ${{ steps.bot-token.outputs.token }}
 
-      - uses: actions/checkout@v4.1.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ steps.pods.outputs.publish == 'true' }}
         with:
           fetch-depth: 0
@@ -129,14 +129,14 @@ jobs:
 
       - name: Set up Ruby
         if: ${{ steps.pods.outputs.publish == 'true' }}
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: 3.2
+          ruby-version: 3.3.14
           bundler-cache: true
 
       - name: Generate release bot token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
@@ -153,53 +153,65 @@ jobs:
         run: bundle exec fastlane release_cocoapods version:"${{ steps.resolve_release.outputs.version }}" pre_release:${{ steps.github_release.outputs.prerelease }} --verbose
         timeout-minutes: 20
 
-      - uses: 8398a7/action-slack@v3
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         if: failure()
         with:
-          status: ${{ job.status }}
-          text: |
-            ❌ StreamVideoWebRTC CocoaPods release failed! 🚢
+          webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: |-
+              ❌ StreamVideoWebRTC CocoaPods release failed! 🚢
 
-            Flow: Publish on Cocoapods
-            Version: ${{ steps.resolve_release.outputs.version }}
-            Release URL: ${{ inputs.release_url }}
-            Pre-release: ${{ steps.github_release.outputs.prerelease }}
+              Flow: Publish on Cocoapods
+              Version: ${{ steps.resolve_release.outputs.version }}
+              Release URL: ${{ inputs.release_url }}
+              Pre-release: ${{ steps.github_release.outputs.prerelease }}
 
-            cc: <!subteam^S05RBQ69U1H>
-          fields: repo
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+              cc: <!subteam^S05RBQ69U1H>
+            attachments:
+              - color: danger
+                title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+                text: ${{ toJSON(format('Repository: {0}', github.repository)) }}
+                footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}
 
-      - uses: 8398a7/action-slack@v3
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         if: ${{ success() && steps.pods.outputs.publish == 'false' }}
         with:
-          status: ${{ job.status }}
-          text: |
-            CocoaPods publish skipped.
+          webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: |-
+              CocoaPods publish skipped.
 
-            Flow: Publish on Cocoapods
-            Version: ${{ steps.resolve_release.outputs.version }}
-            Release URL: ${{ inputs.release_url }}
-            Reason: ${{ steps.pods.outputs.reason }}
+              Flow: Publish on Cocoapods
+              Version: ${{ steps.resolve_release.outputs.version }}
+              Release URL: ${{ inputs.release_url }}
+              Reason: ${{ steps.pods.outputs.reason }}
 
-            cc: <!subteam^S05RBQ69U1H>
-          fields: repo
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+              cc: <!subteam^S05RBQ69U1H>
+            attachments:
+              - color: good
+                title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+                text: ${{ toJSON(format('Repository: {0}', github.repository)) }}
+                footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}
 
-      - uses: 8398a7/action-slack@v3
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         if: ${{ success() && steps.pods.outputs.publish == 'true' }}
         with:
-          status: ${{ job.status }}
-          text: |
-            🎉 StreamVideoWebRTC CocoaPods release has been shipped! 🚢
+          webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: |-
+              🎉 StreamVideoWebRTC CocoaPods release has been shipped! 🚢
 
-            Flow: Publish on Cocoapods
-            Version: ${{ steps.resolve_release.outputs.version }}
-            Release URL: ${{ inputs.release_url }}
-            Pre-release: ${{ steps.github_release.outputs.prerelease }}
+              Flow: Publish on Cocoapods
+              Version: ${{ steps.resolve_release.outputs.version }}
+              Release URL: ${{ inputs.release_url }}
+              Pre-release: ${{ steps.github_release.outputs.prerelease }}
 
-            cc: <!subteam^S05RBQ69U1H>
-          fields: repo
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+              cc: <!subteam^S05RBQ69U1H>
+            attachments:
+              - color: good
+                title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+                text: ${{ toJSON(format('Repository: {0}', github.repository)) }}
+                footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}
