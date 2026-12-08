@@ -14,9 +14,7 @@ bundle install
 bundle exec fastlane release version:1.2.3
 ```
 
-Publish an existing GitHub release to CocoaPods with the `Publish on Cocoapods` workflow.
-CocoaPods has no separate pre-release flag, so a GitHub pre-release is published only when its version is already a CocoaPods pre-release (it contains a letter or hyphen, for example `1.2.3-beta.1`).
-A stable version marked pre-release on GitHub is skipped, because Trunk would otherwise ship it as a final pod.
+CocoaPods Trunk is read-only, so no pod is published. `StreamWebRTC.podspec` is still updated with each release for projects that point CocoaPods at this repository.
 
 `Publish from WebRTC` also downloads `WebRTC.dSYMs.zip` when the upstream
 release provides it. Both the original and renamed `StreamWebRTC.dSYMs.zip`

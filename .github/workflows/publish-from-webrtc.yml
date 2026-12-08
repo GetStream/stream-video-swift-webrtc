@@ -4,7 +4,6 @@ name: "Publish from WebRTC"
 # The workflow extracts the upstream tag, downloads WebRTC.xcframework.zip from that release,
 # signs/zips WebRTC and StreamWebRTC, then creates the stream-video-swift-webrtc GitHub/SPM release.
 # pre_release marks the GitHub release as a pre-release. The run publishes SPM only.
-# CocoaPods is published later, from an existing GitHub release, by Publish on Cocoapods.
 
 on:
   workflow_dispatch:
