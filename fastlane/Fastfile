@@ -239,6 +239,7 @@ private_lane :download_and_extract_xcframework do |options|
   FileUtils.mkdir_p(work_dir)
 
   sh("curl --fail --location --output #{Shellwords.escape(zip_path)} #{Shellwords.escape(url)}")
+  verify_webrtc_attestation(file_path: zip_path)
   sh("ditto -x -k #{Shellwords.escape(zip_path)} #{Shellwords.escape(work_dir)}")
 
   xcframeworks = Dir.glob("#{work_dir}/**/#{sdk_name}.xcframework").select { |path| File.directory?(path) }
@@ -252,6 +253,19 @@ private_lane :download_and_extract_xcframework do |options|
   target_path
 end
 
+# Repackages only files that GetStream/webrtc's release workflow built: it signs a build provenance attestation
+# for every release file. Needs the gh CLI with a GitHub token.
+private_lane :verify_webrtc_attestation do |options|
+  begin
+    sh("gh attestation verify #{Shellwords.escape(options[:file_path])} --repo GetStream/webrtc")
+  rescue StandardError => e
+    UI.user_error!(
+      "#{File.basename(options[:file_path])} has no valid attestation from GetStream/webrtc. " \
+      "Releases made before it attested its files cannot be repackaged.\n#{e.message}"
+    )
+  end
+end
+
 private_lane :prepare_dsyms do |options|
   url = URI.join(options[:url], "#{sdk_name}.dSYMs.zip").to_s
   Dir.mktmpdir('webrtc-dsyms') do |work_dir|
@@ -262,6 +276,7 @@ private_lane :prepare_dsyms do |options|
       next
     end
     UI.user_error!("dSYM download failed with HTTP #{status}") unless status == '200'
+    verify_webrtc_attestation(file_path: zip_path)
     sh("ditto -x -k #{Shellwords.escape(zip_path)} #{Shellwords.escape(work_dir)}")
     symbols_path = File.join(work_dir, "#{sdk_name}.dSYMs")
     dwarf_files = Dir.glob("#{symbols_path}/**/*.dSYM/Contents/Resources/DWARF/#{sdk_name}")
