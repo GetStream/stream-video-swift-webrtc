@@ -77,7 +77,6 @@ end
 # - webrtc_release_url: The upstream WebRTC release URL this release was created from (optional)
 #
 # Bumps Package.swift and the podspec, commits the version change, and publishes the SPM/GitHub release.
-# CocoaPods Trunk is read-only, so no pod is published. pre_release only marks the GitHub release as a pre-release.
 #
 # Example usage:
 # bundle exec fastlane release version:125.6422.065 pre_release:false
@@ -96,7 +95,7 @@ lane :release do |options|
   checksum = sh("swift package compute-checksum #{zip_modified_xcframework_path}").strip
 
   update_swift_package(version: version, checksum: checksum)
-  # The podspec stays aligned with the GitHub release for git consumers. Trunk is read-only.
+  # Keeps the podspec in step with the release for projects that point CocoaPods at this repository.
   version_bump_podspec(path: podspec_path, version_number: version)
 
   sh('git add -A')

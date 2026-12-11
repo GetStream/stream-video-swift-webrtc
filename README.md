@@ -14,7 +14,9 @@ bundle install
 bundle exec fastlane release version:1.2.3
 ```
 
-CocoaPods Trunk is read-only, so no pod is published. `StreamWebRTC.podspec` is still updated with each release for projects that point CocoaPods at this repository.
+`StreamWebRTC.podspec` is still bumped with each release, for projects that
+point CocoaPods at this repository. It is not pushed to CocoaPods Trunk,
+which is read-only.
 
 `Publish from WebRTC` also downloads `WebRTC.dSYMs.zip` when the upstream
 release provides it. Both the original and renamed `StreamWebRTC.dSYMs.zip`

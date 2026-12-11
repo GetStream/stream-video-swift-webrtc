@@ -2,7 +2,7 @@ name: "Create new release"
 
 # Builds WebRTC from source, signs and zips both WebRTC and StreamWebRTC xcframeworks,
 # bumps Package.swift and StreamWebRTC.podspec, then creates the GitHub/SPM release.
-# pre_release marks the GitHub release as a pre-release. CocoaPods Trunk is read-only, so no pod is published.
+# pre_release marks the GitHub release as a pre-release.
 
 on:
   workflow_dispatch:
