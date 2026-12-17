@@ -1,6 +1,7 @@
 default_platform :ios
 skip_docs
 
+require 'digest'
 require 'json'
 require 'net/http'
 require 'shellwords'
@@ -116,9 +117,9 @@ lane :release do |options|
   zip_xcframework_path = File.expand_path('WebRTC.xcframework.zip')
   zip_modified_xcframework_path = File.expand_path('StreamWebRTC.xcframework.zip')
   audio_zip = File.expand_path("#{modified_audio_sdk_name}.xcframework.zip")
-  sh("swift package compute-checksum #{zip_xcframework_path}").strip
-  checksum = sh("swift package compute-checksum #{zip_modified_xcframework_path}").strip
-  audio_only_checksum = File.exist?(audio_zip) ? sh("swift package compute-checksum #{audio_zip}").strip : nil
+  # The SPM checksum is the zip's SHA-256, so this lane needs no Swift toolchain and runs on Linux.
+  checksum = Digest::SHA256.file(zip_modified_xcframework_path).hexdigest
+  audio_only_checksum = File.exist?(audio_zip) ? Digest::SHA256.file(audio_zip).hexdigest : nil
 
   update_swift_package(version: version, checksum: checksum, audio_only_checksum: audio_only_checksum)
   # Keeps the podspec in step with the release for projects that point CocoaPods at this repository.

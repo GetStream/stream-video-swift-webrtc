@@ -244,8 +244,8 @@ jobs:
 
   release:
     name: Publish new release
-    runs-on:
-      group: scaleway-macos
+    # No macOS tools: the prepare job signs and zips, this one checksums, tags and uploads.
+    runs-on: { group: github-public-amd64 }
     needs: prepare
     permissions:
       actions: write
@@ -326,8 +326,6 @@ jobs:
         env:
           SKIP_WEBRTC_ATTESTATION_VERIFICATION: ${{ inputs.skip_attestation_verification }}
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          APPSTORE_API_KEY: ${{ secrets.APPSTORE_API_KEY }}
         run: bundle exec fastlane release version:"${{ needs.prepare.outputs.tag }}" pre_release:${{ inputs.pre_release }} webrtc_release_url:"${{ inputs.webrtc_release_url }}" --verbose
         timeout-minutes: 20
 
