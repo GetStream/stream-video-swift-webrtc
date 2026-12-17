@@ -10,6 +10,8 @@ require 'tmpdir'
 github_repo = ENV['GITHUB_REPOSITORY'] || 'GetStream/stream-video-swift-webrtc'
 sdk_name = 'WebRTC'
 modified_sdk_name = 'StreamWebRTC'
+audio_sdk_name = 'WebRTCAudioOnly'
+modified_audio_sdk_name = 'StreamWebRTCAudioOnly'
 swift_package_path = '../Package.swift'
 podspec_path = File.expand_path('../StreamWebRTC.podspec', __dir__)
 
@@ -61,14 +63,36 @@ lane :prepare_release_from_url do |options|
   modified_xcframework_path = clone_and_modify_xcframework(file_path: xcframework_path)
   prepare_dsyms(url: options[:webrtc_xcframework_url], xcframework_path: xcframework_path)
 
+  # Releases made before the audio-only product have no such asset: the product is then left out.
+  audio_url = URI.join(options[:webrtc_xcframework_url], "#{audio_sdk_name}.xcframework.zip").to_s
+  audio_xcframework_path = download_and_extract_xcframework(url: audio_url, sdk_name: audio_sdk_name, optional: true)
+  modified_audio_xcframework_path = nil
+  if audio_xcframework_path
+    modified_audio_xcframework_path = clone_and_modify_xcframework(
+      file_path: audio_xcframework_path, sdk_name: audio_sdk_name, modified_sdk_name: modified_audio_sdk_name
+    )
+    prepare_dsyms(
+      url: options[:webrtc_xcframework_url], xcframework_path: audio_xcframework_path,
+      sdk_name: audio_sdk_name, modified_sdk_name: modified_audio_sdk_name, keep_original: false
+    )
+    # Only the renamed audio-only product ships: the release job uploads every fastlane/*.zip.
+    FileUtils.rm_rf(audio_xcframework_path)
+  else
+    UI.message("Upstream release has no #{audio_sdk_name}; continuing without the audio-only product")
+  end
+
   match_me
 
-  [xcframework_path, modified_xcframework_path].each { |path| sign_xcframework(file_path: path) }
+  signed_paths = [xcframework_path, modified_xcframework_path, modified_audio_xcframework_path].compact
+  signed_paths.each { |path| sign_xcframework(file_path: path) }
 
   zip_xcframework_path = zip_xcframework(file_path: xcframework_path)
   zip_modified_xcframework_path = zip_xcframework(file_path: modified_xcframework_path)
   sh("swift package compute-checksum #{zip_xcframework_path}").strip
   sh("swift package compute-checksum #{zip_modified_xcframework_path}").strip
+  if modified_audio_xcframework_path
+    sh("swift package compute-checksum #{zip_xcframework(file_path: modified_audio_xcframework_path)}").strip
+  end
 end
 
 # Available options:
@@ -91,10 +115,12 @@ lane :release do |options|
   check_unsafe_flags
   zip_xcframework_path = File.expand_path('WebRTC.xcframework.zip')
   zip_modified_xcframework_path = File.expand_path('StreamWebRTC.xcframework.zip')
+  audio_zip = File.expand_path("#{modified_audio_sdk_name}.xcframework.zip")
   sh("swift package compute-checksum #{zip_xcframework_path}").strip
   checksum = sh("swift package compute-checksum #{zip_modified_xcframework_path}").strip
+  audio_only_checksum = File.exist?(audio_zip) ? sh("swift package compute-checksum #{audio_zip}").strip : nil
 
-  update_swift_package(version: version, checksum: checksum)
+  update_swift_package(version: version, checksum: checksum, audio_only_checksum: audio_only_checksum)
   # Keeps the podspec in step with the release for projects that point CocoaPods at this repository.
   version_bump_podspec(path: podspec_path, version_number: version)
 
@@ -103,13 +129,18 @@ lane :release do |options|
   sh('git push')
 
   changelog = "Upgrade to WebRTC v#{version}\n\nChecksum: #{checksum}"
+  changelog += "\n\n#{modified_audio_sdk_name} checksum: #{audio_only_checksum}" if audio_only_checksum
+  if ENV['SKIP_WEBRTC_ATTESTATION_VERIFICATION'] == 'true'
+    changelog += "\n\nWebRTC build attestations were not verified for this release"
+  end
   webrtc_release_url = options[:webrtc_release_url].to_s.strip
   changelog += "\n\nCreated from: #{webrtc_release_url}" unless webrtc_release_url.empty?
 
   release_spm(
     version: version,
     changelog: changelog,
-    upload_assets: [zip_xcframework_path, zip_modified_xcframework_path] + Dir.glob(File.expand_path('*WebRTC.dSYMs.zip')),
+    upload_assets: [zip_xcframework_path, zip_modified_xcframework_path] +
+                   Dir.glob(File.expand_path('*.dSYMs.zip')) + (audio_only_checksum ? [audio_zip] : []),
     pre_release: pre_release
   )
 end
@@ -158,48 +189,92 @@ private_lane :sanitize_semver_version do |options|
   (parts + Array.new(3 - parts.size, '0')).join('.')
 end
 
+# Renders the whole manifest, so every checksum is its own: StreamWebRTC and, when given, StreamWebRTCAudioOnly.
 private_lane :update_swift_package do |options|
-  file_data = ''
-  File.readlines(swift_package_path).each do |line|
-    checksum_pattern = /(checksum: ")[a-z0-9]+(")/
-    url_pattern = %r{(releases/download/)[.0-9]+(/)}
-
-    formatted_line =
-      if line.match(checksum_pattern)
-        line.gsub(checksum_pattern, "\\1#{options[:checksum]}\\2")
-      elsif line.match(url_pattern)
-        line.gsub(url_pattern, "\\1#{options[:version]}\\2")
-      else
-        line
-      end
-
-    file_data << formatted_line
+  release_url = "https://github.com/GetStream/stream-video-swift-webrtc/releases/download/#{options[:version]}"
+  audio_library = ''
+  audio_target = ''
+  if options[:audio_only_checksum]
+    audio_library = "\n#{<<-SWIFT.chomp}"
+        .library(
+            name: "#{modified_audio_sdk_name}",
+            targets: ["#{modified_audio_sdk_name}"]
+        ),
+    SWIFT
+    audio_target = "\n#{<<-SWIFT.chomp}"
+        .binaryTarget(
+            name: "#{modified_audio_sdk_name}",
+            url: "#{release_url}/#{modified_audio_sdk_name}.xcframework.zip",
+            checksum: "#{options[:audio_only_checksum]}"
+        ),
+    SWIFT
   end
 
-  File.open(swift_package_path, 'w') { |file| file << file_data }
+  manifest = <<~SWIFT
+    // swift-tools-version:5.6
+    import PackageDescription
+
+    let package = Package(
+        name: "#{modified_sdk_name}",
+        platforms: [
+          .iOS(.v13),
+          .macOS(.v11)
+        ],
+        products: [
+            .library(
+                name: "#{modified_sdk_name}",
+                targets: ["#{modified_sdk_name}"]
+            ),#{audio_library}
+        ],
+        dependencies: [ ],
+        targets: [
+            .binaryTarget(
+                name: "#{modified_sdk_name}",
+                url: "#{release_url}/#{modified_sdk_name}.xcframework.zip",
+                checksum: "#{options[:checksum]}"
+            ),#{audio_target}
+        ]
+    )
+  SWIFT
+
+  File.write(swift_package_path, manifest)
 end
 
+# Available options:
+# - url: The GetStream/webrtc release asset to download (required)
+# - sdk_name: The framework the zip holds, WebRTC by default
+# - optional: Return nil instead of failing when the upstream release has no such asset (HTTP 404)
 private_lane :download_and_extract_xcframework do |options|
+  name = options[:sdk_name] || sdk_name
   url = options[:url]
   uri = URI.parse(url)
   unless uri.scheme == 'https' && uri.host == 'github.com' && uri.path.start_with?('/GetStream/webrtc/')
-    UI.user_error!('WebRTC.xcframework.zip URL must be under https://github.com/GetStream/webrtc/')
+    UI.user_error!("#{name}.xcframework.zip URL must be under https://github.com/GetStream/webrtc/")
   end
 
-  work_dir = File.expand_path('downloaded_web_rtc')
-  zip_path = File.join(work_dir, "#{sdk_name}.xcframework.zip")
-  target_path = File.expand_path("#{sdk_name}.xcframework")
+  work_dir = File.expand_path("downloaded_#{name}")
+  zip_path = File.join(work_dir, "#{name}.xcframework.zip")
+  target_path = File.expand_path("#{name}.xcframework")
 
   FileUtils.rm_rf(work_dir)
   FileUtils.mkdir_p(work_dir)
 
-  sh("curl --fail --location --output #{Shellwords.escape(zip_path)} #{Shellwords.escape(url)}")
+  if options[:optional]
+    status = sh("curl --silent --show-error --location --output #{Shellwords.escape(zip_path)} --write-out '%{http_code}' #{Shellwords.escape(url)}").strip # rubocop:disable Style/FormatStringToken
+    if status == '404'
+      FileUtils.rm_rf(work_dir)
+      next nil
+    end
+    UI.user_error!("#{name}.xcframework.zip download failed with HTTP #{status}") unless status == '200'
+  else
+    sh("curl --fail --location --output #{Shellwords.escape(zip_path)} #{Shellwords.escape(url)}")
+  end
   verify_webrtc_attestation(file_path: zip_path)
   sh("ditto -x -k #{Shellwords.escape(zip_path)} #{Shellwords.escape(work_dir)}")
 
-  xcframeworks = Dir.glob("#{work_dir}/**/#{sdk_name}.xcframework").select { |path| File.directory?(path) }
+  xcframeworks = Dir.glob("#{work_dir}/**/#{name}.xcframework").select { |path| File.directory?(path) }
   if xcframeworks.size != 1
-    UI.user_error!("Expected one #{sdk_name}.xcframework in the downloaded zip, found #{xcframeworks.size}")
+    UI.user_error!("Expected one #{name}.xcframework in the downloaded zip, found #{xcframeworks.size}")
   end
 
   FileUtils.rm_rf(target_path)
@@ -210,58 +285,76 @@ end
 
 # Repackages only files that GetStream/webrtc's release workflow built: it signs a build provenance attestation
 # for every release file. Needs the gh CLI with a GitHub token.
+# The Publish from WebRTC workflow sets SKIP_WEBRTC_ATTESTATION_VERIFICATION=true for upstream releases made
+# outside CI, which have no attestations. That is an explicit opt-in: every skipped file is named in a warning.
 private_lane :verify_webrtc_attestation do |options|
+  file_name = File.basename(options[:file_path])
+  if ENV['SKIP_WEBRTC_ATTESTATION_VERIFICATION'] == 'true'
+    UI.important("WARNING: build attestation of #{file_name} NOT VERIFIED (skip_attestation_verification is set)")
+    next
+  end
+
   begin
     sh("gh attestation verify #{Shellwords.escape(options[:file_path])} --repo GetStream/webrtc")
   rescue StandardError => e
     UI.user_error!(
-      "#{File.basename(options[:file_path])} has no valid attestation from GetStream/webrtc. " \
+      "#{file_name} has no valid attestation from GetStream/webrtc. " \
       "Releases made before it attested its files cannot be repackaged.\n#{e.message}"
     )
   end
 end
 
+# Available options:
+# - url: The upstream release asset URL; the dSYMs zip is its sibling (required)
+# - xcframework_path: The extracted, un-renamed xcframework the symbols must match (required)
+# - sdk_name, modified_sdk_name: The framework and its renamed form, WebRTC and StreamWebRTC by default
+# - keep_original: Also leave the un-renamed dSYMs zip in fastlane/ (default true)
 private_lane :prepare_dsyms do |options|
-  url = URI.join(options[:url], "#{sdk_name}.dSYMs.zip").to_s
+  old_name = options[:sdk_name] || sdk_name
+  new_name = options[:modified_sdk_name] || modified_sdk_name
+  keep_original = options.fetch(:keep_original, true)
+  url = URI.join(options[:url], "#{old_name}.dSYMs.zip").to_s
   Dir.mktmpdir('webrtc-dsyms') do |work_dir|
-    zip_path = File.join(work_dir, "#{sdk_name}.dSYMs.zip")
+    zip_path = File.join(work_dir, "#{old_name}.dSYMs.zip")
     status = sh("curl --silent --show-error --location --output #{Shellwords.escape(zip_path)} --write-out '%{http_code}' #{Shellwords.escape(url)}").strip # rubocop:disable Style/FormatStringToken
     if status == '404'
-      UI.message('Upstream release has no dSYMs; continuing without symbol assets')
+      UI.message("Upstream release has no #{old_name} dSYMs; continuing without symbol assets")
       next
     end
-    UI.user_error!("dSYM download failed with HTTP #{status}") unless status == '200'
+    UI.user_error!("#{old_name} dSYM download failed with HTTP #{status}") unless status == '200'
     verify_webrtc_attestation(file_path: zip_path)
     sh("ditto -x -k #{Shellwords.escape(zip_path)} #{Shellwords.escape(work_dir)}")
-    symbols_path = File.join(work_dir, "#{sdk_name}.dSYMs")
-    dwarf_files = Dir.glob("#{symbols_path}/**/*.dSYM/Contents/Resources/DWARF/#{sdk_name}")
-    UI.user_error!('The dSYM archive contains no WebRTC DWARF files') if dwarf_files.empty?
+    symbols_path = File.join(work_dir, "#{old_name}.dSYMs")
+    dwarf_files = Dir.glob("#{symbols_path}/**/*.dSYM/Contents/Resources/DWARF/#{old_name}")
+    UI.user_error!("The dSYM archive contains no #{old_name} DWARF files") if dwarf_files.empty?
 
-    framework_files = Dir.glob("#{options[:xcframework_path]}/*/#{sdk_name}.framework/#{sdk_name}")
+    framework_files = Dir.glob("#{options[:xcframework_path]}/*/#{old_name}.framework/#{old_name}")
     uuids = [framework_files, dwarf_files].map do |files|
       files.flat_map { |file| sh("dwarfdump --uuid #{Shellwords.escape(file)}").scan(/UUID: (\S+) (\([^)]+\))/) }.sort
     end
-    UI.user_error!('dSYM UUIDs do not match the WebRTC xcframework') unless uuids.first == uuids.last
+    UI.user_error!("dSYM UUIDs do not match the #{old_name} xcframework") unless uuids.first == uuids.last
 
-    modified_symbols_path = clone_and_modify_xcframework(file_path: symbols_path)
-    FileUtils.cp(zip_path, File.expand_path("#{sdk_name}.dSYMs.zip"))
-    FileUtils.mv(zip_xcframework(file_path: modified_symbols_path), File.expand_path("#{modified_sdk_name}.dSYMs.zip"))
+    modified_symbols_path = clone_and_modify_xcframework(file_path: symbols_path, sdk_name: old_name, modified_sdk_name: new_name)
+    FileUtils.cp(zip_path, File.expand_path("#{old_name}.dSYMs.zip")) if keep_original
+    FileUtils.mv(zip_xcframework(file_path: modified_symbols_path), File.expand_path("#{new_name}.dSYMs.zip"))
   end
 end
 
 private_lane :clone_and_modify_xcframework do |options|
+  old_name = options[:sdk_name] || sdk_name
+  new_name = options[:modified_sdk_name] || modified_sdk_name
   old_framework_path = File.expand_path(options[:file_path])
-  new_framework_path = old_framework_path.gsub(/#{sdk_name}/, modified_sdk_name)
+  new_framework_path = File.join(File.dirname(old_framework_path), File.basename(old_framework_path).gsub(old_name, new_name))
 
   # Rename the framework itself
   sh("cp -R #{old_framework_path} #{new_framework_path}")
 
   # Rename all files with the old framework name with the new one
-  ["#{sdk_name}.framework", "#{sdk_name}.framework.dSYM", "#{sdk_name}.dSYM", "#{sdk_name}.h", "#{sdk_name}.yml", sdk_name].each do |file_name|
+  ["#{old_name}.framework", "#{old_name}.framework.dSYM", "#{old_name}.dSYM", "#{old_name}.h", "#{old_name}.yml", old_name].each do |file_name|
     Dir.glob("#{new_framework_path}/**/*").each do |old_file_path|
       next unless File.basename(old_file_path) == file_name
 
-      new_file_path = old_file_path.reverse.sub(sdk_name.reverse, modified_sdk_name.reverse).reverse
+      new_file_path = old_file_path.reverse.sub(old_name.reverse, new_name.reverse).reverse
       File.rename(old_file_path, new_file_path)
     end
   end
@@ -270,14 +363,14 @@ private_lane :clone_and_modify_xcframework do |options|
   Dir.glob(["#{new_framework_path}/**/Info.plist", "#{new_framework_path}/**/module.modulemap"]).each do |file|
     sh("plutil -convert xml1 #{file}") if file.include?('Info.plist')
     old_text = File.read(file)
-    new_text = old_text.gsub(/#{sdk_name}/, modified_sdk_name)
+    new_text = old_text.gsub(/#{old_name}/, new_name)
     File.open(file, 'w') { |f| f.puts(new_text) } if old_text != new_text
   end
 
   # Replace all imports of the old framework with the new one
   Dir.glob("#{new_framework_path}/**/*.h").each do |file|
     old_text = File.read(file)
-    new_text = old_text.gsub(/import <#{sdk_name}/, "import <#{modified_sdk_name}")
+    new_text = old_text.gsub(/import <#{old_name}/, "import <#{new_name}")
     File.open(file, 'w') { |f| f.puts(new_text) } if old_text != new_text
   end
 
@@ -285,15 +378,24 @@ private_lane :clone_and_modify_xcframework do |options|
   framework_paths = new_framework_path.end_with?('.framework') ? [new_framework_path] : Dir.glob("#{new_framework_path}/**/*.framework")
   framework_paths.each do |path|
     Dir.chdir(path) do
-      if File.symlink?(modified_sdk_name)
-        old_symlink = File.readlink(modified_sdk_name)
-        new_symlink = old_symlink.reverse.sub(sdk_name.reverse, modified_sdk_name.reverse).reverse
+      if File.symlink?(new_name)
+        old_symlink = File.readlink(new_name)
+        new_symlink = old_symlink.reverse.sub(old_name.reverse, new_name.reverse).reverse
 
-        File.delete(modified_sdk_name)
-        File.symlink(new_symlink, modified_sdk_name)
+        File.delete(new_name)
+        File.symlink(new_symlink, new_name)
       end
 
-      sh("install_name_tool -id @rpath/#{modified_sdk_name}.framework/#{modified_sdk_name} #{modified_sdk_name}")
+      install_name = "install_name_tool -id @rpath/#{new_name}.framework/#{new_name}"
+      begin
+        sh("#{install_name} #{new_name}")
+      rescue StandardError
+        # The upstream audio-only x86_64 simulator slice has only 16 bytes of Mach-O header padding, too few for the
+        # longer install name. Dropping the framework's unused nested-Frameworks rpath makes room.
+        # The proper fix is linking upstream with -headerpad_max_install_names.
+        UI.important("#{new_name}: no header room for the install name; dropping the @loader_path/Frameworks rpath")
+        sh("#{install_name} -delete_rpath @loader_path/Frameworks #{new_name}")
+      end
     end
   end
   new_framework_path
