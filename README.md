@@ -24,3 +24,9 @@ are attached to this repository's release. The dSYM bundle, metadata, and
 DWARF filename are renamed; the DWARF contents and UUIDs are preserved.
 Missing assets (HTTP 404) are optional; other download errors, invalid archives,
 or symbols whose UUIDs do not match the framework fail preparation.
+
+`StreamWebRTCAudioOnly` is a second product, for audio-only apps: it covers iOS,
+the simulator and Mac Catalyst, with no macOS slice. A release has it only when
+the upstream release ships `WebRTCAudioOnly.xcframework.zip`. Link
+`StreamWebRTC` or `StreamWebRTCAudioOnly`, never both: they export the same
+Objective-C classes.
