@@ -21,13 +21,13 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "StreamWebRTC",
-            url: "https://github.com/GetStream/stream-video-swift-webrtc/releases/download/156.0.10/StreamWebRTC.xcframework.zip",
-            checksum: "b94766e9f7ff4790d41ece88ab55dee99133135afeec68ea3f3790415726c741"
+            url: "https://github.com/GetStream/stream-video-swift-webrtc/releases/download/156.0.11/StreamWebRTC.xcframework.zip",
+            checksum: "7241ce3f4ea7355e8fd0198a3d2e3b4cffbee9095a5d8b0e8240164449dbbfc2"
         ),
         .binaryTarget(
             name: "StreamWebRTCAudioOnly",
-            url: "https://github.com/GetStream/stream-video-swift-webrtc/releases/download/156.0.10/StreamWebRTCAudioOnly.xcframework.zip",
-            checksum: "fd1dcbdde06009c722e563c987269898bcba4cb0ee69c09939e6ca4b0a7f6acc"
+            url: "https://github.com/GetStream/stream-video-swift-webrtc/releases/download/156.0.11/StreamWebRTCAudioOnly.xcframework.zip",
+            checksum: "1045f06038c99f0ac409468050b3288265cd28078920565105a8284b64833011"
         ),
     ]
 )
